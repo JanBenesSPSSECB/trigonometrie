@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trigonometrie | Kružnice</title>
+<style>
+:root{--bg:#0d0e11;--panel:#15171c;--inner:#1c1f25;--w:#f2f4f8;--mut:#858d9b;--grid:#303540;--sin:#ff6991;--cos:#41cdeb;--tan:#ffbe4b;--cot:#b187ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--w);font-family:"Segoe UI",system-ui,sans-serif}
+header{padding:20px 3.5vw 14px;border-bottom:1px solid var(--grid);margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:6px}
+header small{color:var(--mut);font-weight:700;font-size:14px;display:block}
+header h1{margin:0;font-size:25px}
+header span{color:var(--mut);font-weight:700;font-size:12px}
+main{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;padding:0 3.5vw 24px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.box{background:var(--panel);border:1px solid var(--grid);border-radius:19px}
+#cwrap{height:calc(100vh - 130px);min-height:440px;position:relative}
+@media(max-width:900px){#cwrap{height:auto;aspect-ratio:1/1;min-height:0}}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hint{position:absolute;left:22px;bottom:14px;color:var(--mut);font-size:11px;font-weight:700;pointer-events:none}
+#panel{padding:24px}
+h2{margin:0 0 10px;font-size:12px;color:var(--mut);font-weight:700}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#angle{width:150px;height:52px;background:var(--inner);color:var(--w);border:1px solid var(--grid);border-radius:10px;font:700 23px "Segoe UI",sans-serif;padding:0 14px}
+#angle:focus{outline:none;border-color:var(--tan)}
+.deg{font-size:20px;font-weight:700;margin-left:-6px}
+.note{color:var(--mut);font-size:11px;font-weight:700}
+#slider{width:100%;margin:26px 0 0;accent-color:var(--tan)}
+.ends{display:flex;justify-content:space-between;color:var(--mut);font-size:11px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0}
+.card{background:var(--inner);border:1px solid var(--grid);border-radius:13px;border-left:4px solid var(--c);padding:10px 12px 12px;min-height:92px;position:relative}
+.card b{color:var(--c);font-size:12px}
+.card em{position:absolute;right:12px;top:10px;color:var(--c);font:700 13px "Segoe UI",sans-serif}
+.card strong{display:block;font-size:23px;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.card strong.nd{font-size:17px;line-height:32px}
+.card span{color:var(--mut);font-size:11px}
+button{background:var(--inner);color:var(--w);border:1px solid var(--grid);border-radius:10px;font:700 13px "Segoe UI",sans-serif;padding:9px 16px;cursor:pointer}
+button:hover{border-color:var(--tan)}
+#play{color:var(--tan);min-width:110px}
+#play.on{color:var(--sin)}
+:focus-visible{outline:2px solid var(--tan);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div><small>TRIGONOMETRIE</small><h1>Kružnice</h1></div>
+  <span>SIN / COS / TG / COTG</span>
+</header>
+<main>
+  <div class="box" id="cwrap"><canvas id="cv"></canvas><div class="hint">PŘETÁHNI BOD PO KRUŽNICI</div></div>
+  <div class="box" id="panel">
+    <h2>NASTAVENÍ ÚHLU</h2>
+    <div class="row"><input id="angle" type="text" inputmode="numeric" value="45" aria-label="Úhel ve stupních"><span class="deg">°</span><span class="note">ENTER = POTVRDIT</span></div>
+    <input id="slider" type="range" min="0" max="359" step="1" value="45" aria-label="Úhel">
+    <div class="ends"><span>0°</span><span>359°</span></div>
+    <div class="cards" id="cards"></div>
+    <div class="row">
+      <button id="play">▶ PLAY</button>
+      <button id="slow" aria-label="Pomaleji">−</button>
+      <span class="note" id="spd"></span>
+      <button id="fast" aria-label="Rychleji">+</button>
+    </div>
+    <p class="note">MEZERNÍK PLAY/PAUSE · ↑ / ↓ RYCHLOST · ← / → ±1° · HOME 0° · END 90°</p>
+  </div>
+</main>
+<script>
+const C={w:"#f2f4f8",mut:"#858d9b",sin:"#ff6991",cos:"#41cdeb",tan:"#ffbe4b",cot:"#b187ff",bg:"#0d0e11",axis:"#626977"};
+let angle=45,anim=45,playing=false,speed=30,drag=false,L={};
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+const inp=document.getElementById("angle"),sl=document.getElementById("slider");
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const radLabel=d=>{if(!d)return"0";const g=gcd(d,180),n=d/g,m=180/g,t=n==1?"π":n+"π";return m==1?t:t+"/"+m};
+const SIN_EX={0:"0",30:"1/2",45:"√2/2",60:"√3/2",90:"1"},TG_EX={0:"0",30:"√3/3",45:"1",60:"√3",90:null};
+const KEY=[];for(let d=0;d<360;d++)if(d%30==0||d%45==0)KEY.push(d);
+
+// Hodnoty: pro celé stupně přesné (násobky 90° bez zaokrouhlovací chyby)
+function trig(n){
+  n=((Math.round(n)%360)+360)%360;
+  let s,c;
+  if(n%90==0){s=[0,1,0,-1][n/90];c=[1,0,-1,0][n/90]}
+  else{const r=n*Math.PI/180;s=Math.sin(r);c=Math.cos(r)}
+  const tg=c===0?null:s/c,cotg=s===0?null:c/s;
+  const ra=n<=90?n:n<=180?180-n:n<=270?n-180:360-n;
+  let ex=[null,null,null,null];
+  if(ra in SIN_EX){
+    const sg=(t,neg)=>t===null?null:(neg&&t!=="0"?"-"+t:t);
+    const tn=(n>90&&n<180)||(n>270&&n<360);
+    ex=[sg(SIN_EX[ra],n>180),sg(SIN_EX[90-ra],n>90&&n<270),sg(TG_EX[ra],tn),sg(TG_EX[90-ra],tn)];
+  }
+  return{s,c,tg,cotg,ex};
+}
+const fmt=v=>{if(v===null)return null;v=Math.round(v*1e4)/1e4;if(v===0)v=0;return(v>=0?"+":"-")+Math.abs(v).toFixed(4)};
+
+// Karty
+const defs=[["SIN","sin","protilehlá / přepona"],["COS","cos","přilehlá / přepona"],["TG","tan","protilehlá / přilehlá"],["COTG","cot","přilehlá / protilehlá"]];
+const cardsEl=document.getElementById("cards");
+cardsEl.innerHTML=defs.map(d=>`<div class="card" style="--c:var(--${d[1]})"><b>${d[0]}</b><em></em><strong></strong><span>${d[2]}</span></div>`).join("");
+const cardEls=[...cardsEl.children];
+
+function font(sz,b){return(b?"700 ":"400 ")+sz+'px "Segoe UI",system-ui,sans-serif'}
+function T(s,x,y,sz,col,bold,al,bl){ctx.font=font(sz,bold);ctx.fillStyle=col;ctx.textAlign=al||"left";ctx.textBaseline=bl||"top";ctx.fillText(s,x,y)}
+function line(x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([])}
+function dot(x,y,r,fill,stroke,w){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w||2;ctx.stroke()}}
+
+function resize(){
+  const b=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(b.width*dpr);cv.height=Math.round(b.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  L={w:b.width,h:b.height,cx:b.width/2,cy:b.height/2,r:Math.max(70,Math.min(b.width,b.height)/2-(b.width<500?62:84))};
+  draw();
+}
+
+function draw(){
+  const{w,h,cx,cy,r}=L,small=w<500,fs=small?9:11;
+  ctx.clearRect(0,0,w,h);
+  // osy
+  line(cx-r-30,cy,cx+r+30,cy,C.axis,2);line(cx,cy-r-30,cx,cy+r+30,C.axis,2);
+  T("x",cx+r+(small?44:62),cy,14,C.mut,true,"center","middle");
+  T("y",cx,cy-r-(small?44:62),14,C.mut,true,"center","middle");
+  // kružnice
+  dot(cx,cy,r,null,C.w,2);
+  // pomocné čáry ve všech kvadrantech
+  for(const d of KEY){
+    if(d%90==0)continue;
+    const a=d*Math.PI/180,gx=cx+Math.cos(a)*r,gy=cy-Math.sin(a)*r;
+    line(gx,gy,gx,cy,C.cos,1,[4,4]);line(gx,gy,cx,gy,C.sin,1,[4,4]);
+  }
+  // body po 15° a klíčové body s popisky
+  for(let d=0;d<360;d+=15){
+    const a=d*Math.PI/180,k=KEY.includes(d);
+    dot(cx+Math.cos(a)*r,cy-Math.sin(a)*r,k?4:2.5,k?C.tan:"#697180");
+  }
+  for(const d of KEY){
+    const a=d*Math.PI/180,lx=cx+Math.cos(a)*(r+(small?30:38)),ly=cy-Math.sin(a)*(r+(small?30:38));
+    T(d+"°",lx,ly-(small?5:8),fs,C.tan,true,"center","middle");
+    T(radLabel(d),lx,ly+(small?5:9),fs-1,C.mut,true,"center","middle");
+  }
+  // značky hodnot √1/2, √2/2, √3/2 na osách
+  for(const[v,lab]of[[.5,"√1/2"],[Math.SQRT1_2,"√2/2"],[Math.sqrt(3)/2,"√3/2"]])
+    for(const sg of[1,-1]){
+      const p=sg<0?"-":"",tx=cx+sg*v*r,ty=cy-sg*v*r;
+      line(tx,cy-6,tx,cy+6,C.cos,2);T(p+lab,tx,cy+9,small?8:10,C.cos,true,"center","top");
+      line(cx-6,ty,cx+6,ty,C.sin,2);T(p+lab,cx+10,ty,small?8:10,C.sin,true,"left","middle");
+    }
+  // trojúhelník
+  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),px=cx+c*r,py=cy-s*r;
+  line(cx,cy,px,cy,C.cos,4);line(px,cy,px,py,C.sin,4);line(cx,cy,px,py,C.w,3);
+  if(Math.abs(s)>.06&&Math.abs(c)>.06){
+    const q=11,dx=c>=0?q:-q,dy=s>=0?q:-q;
+    ctx.beginPath();ctx.moveTo(px-dx,cy);ctx.lineTo(px-dx,cy-dy);ctx.lineTo(px,cy-dy);ctx.strokeStyle=C.mut;ctx.lineWidth=1;ctx.stroke();
+  }
+  // oblouk úhlu
+  const ar=Math.min(42,r*.25);
+  if(angle>0){ctx.beginPath();ctx.arc(cx,cy,ar,0,-a,true);ctx.strokeStyle=C.tan;ctx.lineWidth=3;ctx.stroke();}
+  const hf=a/2;
+  T(angle+"°",cx+(ar+20)*Math.cos(hf),cy-(ar+20)*Math.sin(hf),14,C.tan,true,"center","middle");
+  T("cos",(cx+px)/2,cy+(Math.abs(s)<.1?22:10),12,C.cos,true,"center","top");
+  if(Math.abs(s)>.08)T("sin",px+(c>=0?12:-12),(cy+py)/2,12,C.sin,true,c<0?"right":"left","middle");
+  T("r = 1",(cx+px)/2,(cy+py)/2-20,12,C.w,true,"center","middle");
+  // ovládací bod
+  dot(px,py,17,null,C.tan,2);dot(px,py,10,C.w);dot(px,py,4,C.bg);
+}
+
+function update(){
+  inp.value!==String(angle)&&document.activeElement!==inp&&(inp.value=angle);
+  sl.value=angle;
+  const t=trig(angle),v=[t.s,t.c,t.tg,t.cotg];
+  cardEls.forEach((el,i)=>{
+    const f=fmt(v[i]),st=el.querySelector("strong");
+    st.textContent=f===null?"Nedefinováno":f;st.className=f===null?"nd":"";
+    el.querySelector("em").textContent=t.ex[i]||"";
+  });
+  document.getElementById("spd").textContent="RYCHLOST: "+speed+"°/s";
+  const pb=document.getElementById("play");pb.textContent=playing?"⏸ PAUSE":"▶ PLAY";pb.classList.toggle("on",playing);
+  draw();
+}
+function setAngle(v){angle=((Math.round(v)%360)+360)%360;anim=angle;update()}
+
+// vstupy
+function confirmEntry(){const n=parseInt(inp.value,10);if(!isNaN(n))setAngle(n);inp.value=angle}
+inp.addEventListener("keydown",e=>{if(e.key==="Enter"){confirmEntry();inp.blur()}else if(e.key==="Escape"){inp.value=angle;inp.blur()}e.stopPropagation()});
+inp.addEventListener("blur",confirmEntry);
+inp.addEventListener("focus",()=>inp.select());
+sl.addEventListener("input",()=>setAngle(+sl.value));
+
+function fromPointer(e){
+  const b=cv.getBoundingClientRect(),dx=e.clientX-b.left-L.cx,dy=L.cy-(e.clientY-b.top);
+  if(dx||dy)setAngle(Math.atan2(dy,dx)*180/Math.PI);
+}
+cv.addEventListener("pointerdown",e=>{
+  const b=cv.getBoundingClientRect();
+  if(Math.hypot(e.clientX-b.left-L.cx,e.clientY-b.top-L.cy)<=L.r+24){drag=true;cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing";if(document.activeElement===inp)inp.blur();fromPointer(e)}
+});
+cv.addEventListener("pointermove",e=>{if(drag)fromPointer(e)});
+const end=()=>{drag=false;cv.style.cursor="grab"};
+cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+
+const setSpeed=v=>{speed=Math.max(0,Math.min(360,v));update()};
+const toggle=()=>{playing=!playing;anim=angle;update()};
+document.getElementById("play").onclick=toggle;
+document.getElementById("slow").onclick=()=>setSpeed(speed-10);
+document.getElementById("fast").onclick=()=>setSpeed(speed+10);
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="BUTTON"&&e.key===" ")return;
+  const k={" ":toggle,ArrowUp:()=>setSpeed(speed+10),ArrowDown:()=>setSpeed(speed-10),ArrowLeft:()=>setAngle(angle-1),ArrowRight:()=>setAngle(angle+1),Home:()=>setAngle(0),End:()=>setAngle(90)}[e.key];
+  if(k&&e.target!==sl){e.preventDefault();k()}
+});
+
+// animace (úhel se zobrazuje vždy v celých stupních)
+let last=performance.now();
+function frame(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(playing&&speed>0){
+    anim=(anim+speed*dt)%360;
+    const n=Math.round(anim)%360;
+    if(n!==angle){angle=n;update()}
+  }
+  requestAnimationFrame(frame);
+}
+new ResizeObserver(resize).observe(cv);
+update();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
